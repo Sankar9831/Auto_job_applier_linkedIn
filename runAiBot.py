@@ -30,6 +30,7 @@ from random import choice, shuffle
 from datetime import datetime
 
 from selenium.webdriver.common.by import By
+from urllib.parse import quote
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support.select import Select
@@ -132,7 +133,7 @@ stop_before_submit = globals().get("stop_before_submit", False)
 # "Are you legally authorized to work here?" is a different question from "do you need
 # sponsorship?". Belongs in config/questions.py; read defensively so an older config keeps
 # working instead of dying with a NameError on the first Easy Apply dropdown.
-legally_authorized = globals().get("legally_authorized", "Yes")
+legally_authorized = globals().get("legally_authorized", "")
 
 #>
 
@@ -842,7 +843,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                     elif label_has(label, 'middle') and not label_has(label, 'last'): answer = middle_name
                     elif label_has(label, 'last', 'surname') and not label_has(label, 'first'): answer = last_name
                     elif label_has(label, 'employer'): answer = recent_employer
-                    else: answer = full_name
+                    # "Referrer's name", "Name of your university": not the user's name.
                 elif label_has(label, 'notice'):
                     if label_has(label, 'month', 'months', 'monthly'):
                         answer = notice_period_months
@@ -868,9 +869,8 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                 elif label_has(label, 'website', 'blog', 'portfolio', 'link', 'links'): answer = website
                 elif label_has(label, 'scale of 1-10'): answer = confidence_level
                 elif label_has(label, 'headline'): answer = linkedin_headline
-                elif label_has(label, 'hear', 'heard', 'come across') and label_has(label, 'this') and label_has(label, 'job', 'position'): answer = "https://github.com/GodsScion/Auto_job_applier_linkedIn"
                 elif label_has(label, 'state', 'province'): answer = state
-                elif label_has(label, 'zip', 'zipcode', 'postal', 'postcode', 'code'): answer = zipcode
+                elif label_has(label, 'zip', 'zipcode', 'postal', 'postcode'): answer = zipcode
                 elif label_has(label, 'country'): answer = country
                 else: answer = answer_common_questions(label,answer)
                 if answer == "":
@@ -1169,7 +1169,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
 
     if randomize_search_order:  shuffle(search_terms)
     for searchTerm in search_terms:
-        driver.get(f"https://www.linkedin.com/jobs/search/?keywords={searchTerm}")
+        driver.get(f"https://www.linkedin.com/jobs/search/?keywords={quote(searchTerm)}")
         print_lg("\n________________________________________________________________________________________________________________________\n")
         print_lg(f'\n>>>> Now searching for "{searchTerm}" <<<<\n\n')
 
@@ -1202,12 +1202,10 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     
                     if skip: continue
                     # Redundant fail safe check for applied jobs!
-                    try:
-                        if job_id in applied_jobs or find_by_class(driver, "jobs-s-apply__application-link", 2):
-                            print_lg(f'Already applied to "{title} | {company}" job. Job ID: {job_id}!')
-                            continue
-                    except Exception as e:
-                        print_lg(f'Trying to Apply to "{title} | {company}" job. Job ID: {job_id}')
+                    if job_id in applied_jobs or driver.find_elements(By.CLASS_NAME, "jobs-s-apply__application-link"):
+                        print_lg(f'Already applied to "{title} | {company}" job. Job ID: {job_id}!')
+                        continue
+                    print_lg(f'Trying to Apply to "{title} | {company}" job. Job ID: {job_id}')
 
                     job_link = "https://www.linkedin.com/jobs/view/"+job_id
                     application_link = "Easy Applied"
