@@ -616,3 +616,19 @@ def test_an_unrecognised_dropdown_question_is_left_unanswered(bot, monkeypatch):
     assert select.selected == "Select an option"
     assert bot.unanswered_questions
     assert {answer for _, answer, kind, _ in questions_list if kind == "select"} == {"Select an option"}
+
+
+@pytest.mark.parametrize("question", [
+    "How did you hear about this job?",
+    "Name of the person who referred you",
+    "Referral code",
+])
+def test_personal_data_and_bot_links_stay_out_of_unrelated_fields(bot, monkeypatch, question):
+    '''These got the bot's GitHub URL, the user's own name, and the user's zip code.'''
+    monkeypatch.setattr(bot, "full_name", "Jane Q Applicant")
+    monkeypatch.setattr(bot, "zipcode", "12345")
+    modal, field = text_question(bot, monkeypatch, question)
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert field.value == "", f'answered "{field.value}" to "{question}"'

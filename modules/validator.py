@@ -84,12 +84,14 @@ def validate_questions() -> None | ValueError | TypeError:
     __validation_file_path = "config/questions.py"
 
     check_string(default_resume_path, "default_resume_path")
-    check_string(years_of_experience, "years_of_experience")
+    check_string(years_of_experience, "years_of_experience", min_length=1)
     check_string(require_visa, "require_visa", ["Yes", "No"])
     check_string(website, "website")
     check_string(linkedIn, "linkedIn")
-    check_int(desired_salary, "desired_salary")
-    check_string(us_citizenship, "us_citizenship", ["U.S. Citizen/Permanent Resident", "Non-citizen allowed to work for any employer", "Non-citizen allowed to work for current employer", "Non-citizen seeking work authorization", "Canadian Citizen/Permanent Resident", "Other"])
+    check_int(desired_salary, "desired_salary", min_value=1)
+    # Shipped empty on purpose: a legal question must never be answered from a default.
+    check_string(globals().get("legally_authorized", ""), "legally_authorized", ["Yes", "No"])
+    check_string(us_citizenship, "us_citizenship", ["U.S. Citizen/Permanent Resident", "Non-citizen allowed to work for any employer", "Non-citizen allowed to work for current employer", "Non-citizen seeking work authorization", "Canadian Citizen/Permanent Resident", "Other", ""])
     check_string(linkedin_headline, "linkedin_headline")
     check_int(notice_period, "notice_period")
     check_int(current_ctc, "current_ctc")

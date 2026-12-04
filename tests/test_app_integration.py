@@ -136,3 +136,15 @@ def test_status_reports_not_running(client):
 def test_control_panel_and_history_pages_render(client):
     assert client.get("/").status_code == 200
     assert client.get("/history").status_code == 200
+
+
+def test_other_websites_cannot_read_the_saved_password(client):
+    '''With CORS on, any page open in the browser could read /api/config.'''
+    response = client.get("/api/config", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_a_rebound_hostname_is_refused(client):
+    '''DNS rebinding: evil.example pointed at 127.0.0.1 arrives with its own Host header.'''
+    assert client.get("/api/config", headers={"Host": "evil.example:5000"}).status_code == 403
+    assert client.get("/api/config", headers={"Host": "127.0.0.1:5000"}).status_code == 200

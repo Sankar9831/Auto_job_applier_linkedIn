@@ -63,3 +63,13 @@ def test_load_user_config_reads_valid_json(monkeypatch, tmp_path):
     good.write_text('{"secrets": {"use_AI": true}}', encoding="utf-8")
     monkeypatch.setattr(overrides, "USER_CONFIG_PATH", str(good))
     assert overrides.load_user_config() == {"secrets": {"use_AI": True}}
+
+
+def test_the_shipped_defaults_refuse_to_run():
+    '''Defaults used to claim 5 years, work authorization and the author's identity.'''
+    import pytest
+    from modules import validator
+    with pytest.raises(ValueError):
+        validator.validate_questions()
+    with pytest.raises(ValueError):
+        validator.validate_personals()

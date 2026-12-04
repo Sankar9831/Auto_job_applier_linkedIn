@@ -20,7 +20,6 @@ SECURITY: this app handles LinkedIn credentials, so it binds to 127.0.0.1 only
 '''
 
 from flask import Flask, request, jsonify, render_template
-from flask_cors import CORS
 import csv
 from datetime import datetime
 import os
@@ -37,7 +36,15 @@ from config import _overrides
 from modules import updater
 
 app = Flask(__name__)
-CORS(app)
+# No CORS on purpose: the panel only calls itself, and CORS would let any open
+# website read /api/config (which holds the LinkedIn password and AI key).
+
+
+@app.before_request
+def _only_local_host():
+    '''Blocks DNS rebinding: a request whose Host is some other site's name is refused.'''
+    if request.host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+        return jsonify({"error": "Forbidden host"}), 403
 
 # Project root is the folder this file lives in.
 ROOT = os.path.dirname(os.path.abspath(__file__))
