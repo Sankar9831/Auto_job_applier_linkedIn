@@ -295,7 +295,7 @@ def test_discard_job_uses_the_close_button_then_the_confirmation(bot, monkeypatc
 
     bot.discard_job()
 
-    assert clicked == [".//button[@data-test-modal-close-btn]", bot.discard_button_xpath]
+    assert clicked == [bot.modal_close_xpath, bot.discard_button_xpath]
 
 
 def test_discard_job_falls_back_to_escape_when_the_modal_survives(bot, monkeypatch):
@@ -632,3 +632,98 @@ def test_personal_data_and_bot_links_stay_out_of_unrelated_fields(bot, monkeypat
     bot.answer_questions(modal, set(), "Remote")
 
     assert field.value == "", f'answered "{field.value}" to "{question}"'
+
+
+def test_the_filter_error_dialog_passes_a_title_not_the_button_list(bot, monkeypatch):
+    '''The button list went in as the title, so pymsgbox raised ctypes.ArgumentError and
+    the whole run ended at the first search whose filters LinkedIn had moved.'''
+    class Boom:
+        def until(self, *a, **k): raise TimeoutError("filters moved")
+    calls = []
+    monkeypatch.setattr(bot, "wait", Boom())
+    monkeypatch.setattr(bot.pyautogui, "confirm", lambda text="", title="", buttons=(): calls.append((title, buttons)))
+
+    bot.apply_filters()
+
+    (title, buttons), = calls
+    assert isinstance(title, str) and isinstance(buttons, list) and buttons
+
+
+# --------------------------- LinkedIn's 2026 layout ----------------------------------
+def test_search_url_carries_the_filters_the_new_page_has_no_panel_for(bot, monkeypatch):
+    '''The 2026 search page dropped the "All filters" panel the bot clicked through.'''
+    for name, value in {"search_location": "United Kingdom", "date_posted": "Past week",
+                        "sort_by": "Most recent", "easy_apply_only": True,
+                        "experience_level": ["Entry level", "Associate"], "job_type": [],
+                        "on_site": ["Hybrid"], "under_10_applicants": False, "in_your_network": False}.items():
+        monkeypatch.setattr(bot, name, value)
+
+    url = bot.search_url("C# Engineer")
+
+    assert url.startswith("https://www.linkedin.com/jobs/search/?keywords=C%23+Engineer&")
+    for part in ("location=United+Kingdom", "f_TPR=r604800", "sortBy=DD", "f_AL=true",
+                 "f_E=2%2C3", "f_WT=3"):
+        assert part in url
+    assert "f_JT" not in url and "f_EA" not in url
+
+
+class FakeCard2026(FakeElement):
+    def __init__(self, job_id, text):
+        super().__init__(text=text)
+        self.attrs = {"componentkey": f"job-card-component-ref-{job_id}"}
+
+    def get_dom_attribute(self, name):
+        return self.attrs.get(name)
+
+
+def test_a_2026_job_card_is_read_from_its_text_and_componentkey(bot, monkeypatch):
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "buffer", lambda *a: None)
+    card = FakeCard2026("4496345985", "Selected, Mechanical Engineer\nMechanical Engineer (Verified job)\n"
+                                      "Ignite Talent Group\nCumbria (Hybrid)\n50 GBP/hr\n3 days ago")
+
+    details = bot.get_job_main_details(card, set(), set())
+
+    assert details == ("4496345985", "Mechanical Engineer", "Ignite Talent Group", "Cumbria", "Hybrid", False)
+
+
+def test_a_verified_2026_card_repeating_its_title_still_finds_the_company(bot, monkeypatch):
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "buffer", lambda *a: None)
+    card = FakeCard2026("2", "Mechanical Design Engineer\nMechanical Design Engineer with verification\n"
+                             "True Engineers\nSurrey (On-site)")
+
+    assert bot.get_job_main_details(card, set(), set())[1:4] == ("Mechanical Design Engineer", "True Engineers", "Surrey")
+
+
+def test_a_2026_card_marked_applied_is_skipped(bot, monkeypatch):
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "buffer", lambda *a: None)
+    monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
+    card = FakeCard2026("1", "HVAC Engineer\nAcme\nLondon (On-site)\nApplied")
+
+    assert bot.get_job_main_details(card, set(), set())[-1] is True
+
+
+class FakeAriaInput(FakeTextInput):
+    def __init__(self, aria_label):
+        super().__init__()
+        self.aria_label = aria_label
+
+    def get_attribute(self, name):
+        return self.aria_label if name == "aria-label" else super().get_attribute(name)
+
+
+def test_a_2026_text_question_is_read_from_its_aria_label(bot, monkeypatch):
+    '''The 2026 form has no <label> and no data-test-form-element container.'''
+    monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "use_AI", False)
+    monkeypatch.setattr(bot, "human_type", lambda target, text: setattr(target, "value", target.value + (text or "")))
+    monkeypatch.setattr(bot, "years_of_experience", "3")
+    field = FakeAriaInput("How many years of work experience do you have?")
+    question = FakeElement(children={".//input[@type='text']": field})
+    modal = FakeElement(children={".//div[starts-with(@componentkey,'easyApplyFieldFocus')]": [question]})
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert field.value == "3"
