@@ -391,3 +391,11 @@ def test_radio_and_textarea_handling_is_left_alone(sources, modal):
     src = sources["runAiBot.py"]
     assert "data-test-form-builder-radio-button-form-component" in src
     assert ".//textarea" in src
+
+
+def test_stale_job_card_is_retried_not_fatal(bot):
+    '''A live run died with StaleElementReferenceException on the first card: the 2026
+    list re-renders, and the error reached the outer "browser closed" handler.'''
+    src = inspect.getsource(bot.apply_to_jobs)
+    assert "except StaleElementReferenceException" in src
+    assert "job_index -= 1" in src

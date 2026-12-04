@@ -35,7 +35,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support.select import Select
 from selenium.webdriver.remote.webelement import WebElement
-from selenium.common.exceptions import NoSuchElementException, ElementClickInterceptedException, NoSuchWindowException, ElementNotInteractableException, WebDriverException
+from selenium.common.exceptions import NoSuchElementException, ElementClickInterceptedException, NoSuchWindowException, ElementNotInteractableException, WebDriverException, StaleElementReferenceException
 
 from config.personals import *
 from config.questions import *
@@ -1249,6 +1249,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                 # Find all job listings in current page
                 buffer(3)
                 job_index = 0
+                stale_retries = 0
                 while True:
                     # LinkedIn virtualises this list: off-screen <li>s aren't in the DOM yet and
                     # rendered ones go stale as we scroll, so a single snapshot only ever gets
@@ -1261,8 +1262,20 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     if current_count >= switch_number: break
                     print_lg("\n-@-\n")
 
-                    job_id,title,company,work_location,work_style,skip = get_job_main_details(job, blacklisted_companies, rejected_jobs)
-                    
+                    try:
+                        job_id,title,company,work_location,work_style,skip = get_job_main_details(job, blacklisted_companies, rejected_jobs)
+                    except StaleElementReferenceException:
+                        # The 2026 list re-renders under us; re-query and retry this card.
+                        stale_retries += 1
+                        if stale_retries <= 2:
+                            job_index -= 1
+                            buffer(1)
+                        else:
+                            print_lg("Job card kept going stale, skipping it.")
+                            stale_retries = 0
+                        continue
+                    stale_retries = 0
+
                     if skip: continue
                     # Redundant fail safe check for applied jobs!
                     if job_id in applied_jobs or driver.find_elements(By.CLASS_NAME, "jobs-s-apply__application-link"):
